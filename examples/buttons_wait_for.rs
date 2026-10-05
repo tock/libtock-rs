@@ -30,8 +30,6 @@ fn main() {
 
             // Wait for buttons to be pressed.
             loop {
-                let driver_number: u32 = 0x3;
-                let subscribe_number: u32 = 0;
                 let (pin_num, state) = Buttons::wait_for_state_change();
                 writeln!(
                     Console::writer(),
