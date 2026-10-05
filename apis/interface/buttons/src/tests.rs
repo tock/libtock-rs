@@ -1,9 +1,9 @@
 use core::cell::Cell;
 
 use libtock_platform::{share, ErrorCode, Syscalls, YieldNoWaitReturn};
-use libtock_unittest::fake;
+use libtock_unittest::{fake, SyscallLogEntry};
 
-use crate::{ButtonListener, ButtonState};
+use crate::{subscribe, ButtonListener, ButtonState, DRIVER_NUM};
 
 type Buttons = super::Buttons<fake::Syscalls>;
 

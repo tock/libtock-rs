@@ -8,7 +8,6 @@ use libtock::console::Console;
 use libtock::leds::Leds;
 use libtock::runtime::{set_main, stack_size};
 use libtock_platform::share;
-// use libtock_runtime::TockSyscalls;
 
 set_main! {main}
 stack_size! {0x1000}
@@ -33,11 +32,11 @@ fn main() {
             loop {
                 let driver_number: u32 = 0x3;
                 let subscribe_number: u32 = 0;
-                let (status, state) = Buttons::wait_for_button(driver_number, subscribe_number);
+                let (pin_num, state) = Buttons::wait_for_state_change();
                 writeln!(
                     Console::writer(),
-                    "Button pressed (yield_wait_for), status: {:?}, state: {:?}",
-                    status,
+                    "Button changed (yield_wait_for), pin number: {:?}, state: {:?}",
+                    pin_num,
                     state
                 )
                 .unwrap();
