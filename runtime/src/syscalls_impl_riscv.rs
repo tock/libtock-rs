@@ -101,6 +101,23 @@ unsafe impl RawSyscalls for crate::TockSyscalls {
         [Register(r0), Register(r1)]
     }
 
+    unsafe fn syscall3<const CLASS: usize>(
+        [Register(mut r0), Register(mut r1), Register(mut r2)]: [Register; 3],
+    ) -> [Register; 3] {
+        // Safety: This matches the invariants required by the documentation on
+        // RawSyscalls::syscall3
+        unsafe {
+            asm!("ecall",
+                 inlateout("a0") r0,
+                 inlateout("a1") r1,
+                 inlateout("a2") r2,
+                 in("a4") CLASS,
+                 options(preserves_flags, nostack, nomem),
+            );
+        }
+        [Register(r0), Register(r1), Register(r2)]
+    }
+
     unsafe fn syscall4<const CLASS: usize>(
         [Register(mut r0), Register(mut r1), Register(mut r2), Register(mut r3)]: [Register; 4],
     ) -> [Register; 4] {

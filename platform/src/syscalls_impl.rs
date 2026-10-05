@@ -35,6 +35,23 @@ impl<S: RawSyscalls> Syscalls for S {
         }
     }
 
+    fn yield_wait_for(driver_number: u32, subscribe_number: u32) -> (u32, u32, u32) {
+        // Safety: syscall3's documentation indicates it can be used to call
+        // Yield-WaitFor. The Yield-WaitFor system call cannot trigger undefined
+        // behavior on its own in any other way: its arguments are plain integers rather
+        // than pointers, it does not access process memory, and it returns the upcall's
+        // arguments instead of invoking a callback.
+        let r = unsafe {
+            Self::syscall3::<{ syscall_class::YIELD }>([
+                yield_id::WAIT_FOR.into(),
+                driver_number.into(),
+                subscribe_number.into(),
+            ])
+        };
+
+        (r[0].as_u32(), r[1].as_u32(), r[2].as_u32())
+    }
+
     // -------------------------------------------------------------------------
     // Subscribe
     // -------------------------------------------------------------------------

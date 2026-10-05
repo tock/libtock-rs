@@ -28,6 +28,10 @@ unsafe impl RawSyscalls for FakeSyscalls {
         libtock_unittest::fake::Syscalls::syscall2::<CLASS>([r0, r1])
     }
 
+    unsafe fn syscall3<const CLASS: usize>([r0, r1, r2]: [Register; 3]) -> [Register; 3] {
+        libtock_unittest::fake::Syscalls::syscall3::<CLASS>([r0, r1, r2])
+    }
+
     unsafe fn syscall4<const CLASS: usize>([r0, r1, r2, r3]: [Register; 4]) -> [Register; 4] {
         let trigger_rx_upcall = match CLASS {
             libtock_platform::syscall_class::SUBSCRIBE => {

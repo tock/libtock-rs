@@ -20,6 +20,23 @@ pub trait Syscalls: RawSyscalls + Sized {
     /// callback, then returns.
     fn yield_wait();
 
+    /// Puts the process to sleep until the specified upcall is scheduled, then
+    /// returns that upcall's arguments.
+    ///
+    /// Unlike `yield_wait`, no callback is invoked: the upcall's three
+    /// arguments are returned instead. The upcall does not need to be
+    /// subscribed, because the kernel queues the upcall even when its
+    /// function pointer is null. If a callback is subscribed, it is not run
+    /// for the upcall this call consumes.
+    ///
+    /// `driver_number` and `subscribe_number` identify the upcall to wait for.
+    /// Other pending upcalls stay queued and are not run.
+    ///
+    /// If the specified upcall is never scheduled, this never returns. The
+    /// same happens if the process's upcall queue fills with other upcalls
+    /// first, because no new upcalls can be queued while it is full.
+    fn yield_wait_for(driver_number: u32, subscribe_number: u32) -> (u32, u32, u32);
+
     // -------------------------------------------------------------------------
     // Subscribe
     // -------------------------------------------------------------------------

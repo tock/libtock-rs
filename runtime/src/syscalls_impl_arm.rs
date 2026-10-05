@@ -80,6 +80,25 @@ unsafe impl RawSyscalls for crate::TockSyscalls {
         [Register(r0), Register(r1)]
     }
 
+    unsafe fn syscall3<const SYSCALL_CLASS_NUMBER: usize>(
+        [Register(mut r0), Register(mut r1), Register(mut r2)]: [Register; 3],
+    ) -> [Register; 3] {
+        // Safety: This matches the invariants required by the documentation on
+        // RawSyscalls::syscall3
+        #[allow(clippy::pointers_in_nomem_asm_block)]
+        unsafe {
+            asm!(
+                "svc {SYSCALL_CLASS_NUMBER}",
+                 inlateout("r0") r0,
+                 inlateout("r1") r1,
+                 inlateout("r2") r2,
+                 options(preserves_flags, nostack, nomem),
+                 SYSCALL_CLASS_NUMBER = const SYSCALL_CLASS_NUMBER,
+            );
+        }
+        [Register(r0), Register(r1), Register(r2)]
+    }
+
     unsafe fn syscall4<const SYSCALL_CLASS_NUMBER: usize>(
         [Register(mut r0), Register(mut r1), Register(mut r2), Register(mut r3)]: [Register; 4],
     ) -> [Register; 4] {

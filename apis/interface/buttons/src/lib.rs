@@ -48,12 +48,12 @@ impl<S: Syscalls> Buttons<S> {
     /// Returns `Ok(number_of_buttons)` if the driver was present. This does not necessarily mean
     /// that the driver is working.
     pub fn count() -> Result<u32, ErrorCode> {
-        S::command(DRIVER_NUM, BUTTONS_COUNT, 0, 0).to_result()
+        S::command(DRIVER_NUM, cmd::BUTTONS_COUNT, 0, 0).to_result()
     }
 
     /// Read the state of a button
     pub fn read(button: u32) -> Result<ButtonState, ErrorCode> {
-        let button_state: u32 = S::command(DRIVER_NUM, BUTTONS_READ, button, 0).to_result()?;
+        let button_state: u32 = S::command(DRIVER_NUM, cmd::BUTTONS_READ, button, 0).to_result()?;
         Ok(button_state.into())
     }
 
@@ -83,12 +83,12 @@ impl<S: Syscalls> Buttons<S> {
 
     /// Enable events (interrupts) for a button
     pub fn enable_interrupts(button: u32) -> Result<(), ErrorCode> {
-        S::command(DRIVER_NUM, BUTTONS_ENABLE_INTERRUPTS, button, 0).to_result()
+        S::command(DRIVER_NUM, cmd::BUTTONS_ENABLE_INTERRUPTS, button, 0).to_result()
     }
 
     /// Disable events (interrupts) for a button
     pub fn disable_interrupts(button: u32) -> Result<(), ErrorCode> {
-        S::command(DRIVER_NUM, BUTTONS_DISABLE_INTERRUPTS, button, 0).to_result()
+        S::command(DRIVER_NUM, cmd::BUTTONS_DISABLE_INTERRUPTS, button, 0).to_result()
     }
 
     /// Register an events listener
@@ -109,6 +109,27 @@ impl<S: Syscalls> Buttons<S> {
     /// previously registered listener.
     pub fn unregister_listener() {
         S::unsubscribe(DRIVER_NUM, 0)
+    }
+
+    /// Blocks until a button interrupt occurs, then returns which button
+    /// changed and its new state.
+    ///
+    ///
+    /// Returns `(button_index, state)`:
+    /// - `button_index` is the index of the button that triggered the
+    ///   interrupt. This is the same index used by [`Buttons::read`],
+    ///   [`Buttons::enable_interrupts`], etc.
+    /// - `state` is the button's state when the kernel handled the interrupt,
+    ///   which may differ from its current state if it has changed again since.
+    ///
+    /// Interrupts must be enabled for at least one button with
+    /// [`Buttons::enable_interrupts`] before calling this, or it will block
+    /// forever. Both presses and releases generate an interrupt, and an
+    /// interrupt from any button with interrupts enabled will wake this call.
+    pub fn wait_for_state_change() -> (u32, ButtonState) {
+        let (pin_num, raw_state, _) = S::yield_wait_for(DRIVER_NUM, subscribe::BUTTON_STATE_CHANGE);
+        let state = ButtonState::from(raw_state);
+        (pin_num, state)
     }
 }
 
@@ -136,10 +157,16 @@ mod tests;
 
 const DRIVER_NUM: u32 = 0x3;
 
+// Upcall IDs
+
 // Command IDs
-const BUTTONS_COUNT: u32 = 0;
+mod cmd {
+    pub const BUTTONS_COUNT: u32 = 0;
+    pub const BUTTONS_ENABLE_INTERRUPTS: u32 = 1;
+    pub const BUTTONS_DISABLE_INTERRUPTS: u32 = 2;
+    pub const BUTTONS_READ: u32 = 3;
+}
 
-const BUTTONS_ENABLE_INTERRUPTS: u32 = 1;
-const BUTTONS_DISABLE_INTERRUPTS: u32 = 2;
-
-const BUTTONS_READ: u32 = 3;
+mod subscribe {
+    pub const BUTTON_STATE_CHANGE: u32 = 0;
+}

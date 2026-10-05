@@ -158,6 +158,29 @@ pub unsafe trait RawSyscalls: Sized {
     /// on return. It is unsafe any time the underlying system call is unsafe.
     unsafe fn syscall2<const CLASS: usize>(_: [Register; 2]) -> [Register; 2];
 
+    // syscall3 should:
+    //     1. Call the syscall class specified by CLASS
+    //     2. Pass r0-r2 in the corresponding registers as inlateout registers.
+    //     3. Not mark any registers as clobbered.
+    //     4. Have all of the following options:
+    //            preserves_flags (the kernel restores the flags before returning)
+    //            nostack         (yield-waitfor does not invoke a callback,
+    //                               so nothing runs on the process stack)
+    //            nomem           (yield-waitfor does not invoke a callback
+    //                               and does not access process memory)
+    //     4. NOT provide any of the following options:
+    //            pure             (yield has side effects: it blocks and consumes an upcall)
+    //            readonly         (mutually exclusive with nomem)
+    //            noreturn         (yield is expected to return)
+    /// `syscall3` should only be called by `libtock_platform`.
+    /// # Safety
+    /// syscall3 may only be used for Yield-WaitFor. The register and option
+    /// requirements above depend on Yield-WaitFor returning the upcall's
+    /// arguments rather than invoking a callback. If another 3-argument system
+    /// call is added, the clobber list and options must be reconsidered.
+    /// It has the same safety invariants as the underlying system call.
+    unsafe fn syscall3<const CLASS: usize>(_: [Register; 3]) -> [Register; 3];
+
     // syscall4 should:
     //     1. Call the syscall class specified by CLASS.
     //     2. Pass r0-r3 in the corresponding registers as inlateout registers.
