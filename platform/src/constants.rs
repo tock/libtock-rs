@@ -6,6 +6,7 @@ pub mod exit_id {
 }
 
 pub mod syscall_class {
+    pub const YIELD: usize = 0;
     pub const SUBSCRIBE: usize = 1;
     pub const COMMAND: usize = 2;
     pub const ALLOW_RW: usize = 3;

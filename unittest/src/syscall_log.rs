@@ -10,7 +10,10 @@ pub enum SyscallLogEntry {
 
     YieldWait,
 
-    YieldWaitFor,
+    YieldWaitFor {
+        driver_num: u32,
+        subscribe_num: u32,
+    },
     // -------------------------------------------------------------------------
     // Subscribe
     // -------------------------------------------------------------------------

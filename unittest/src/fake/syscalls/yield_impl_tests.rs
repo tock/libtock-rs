@@ -190,6 +190,134 @@ fn yield_wait_test() {
     assert_eq!(kernel.take_syscall_log(), [SyscallLogEntry::YieldWait]);
 }
 
+#[test]
+fn yield_wait_for_test() {
+    // Test calling yield_wait_for with no fake::Kernel present.
+    assert!(
+        catch_unwind(|| unsafe { yield_wait_for(1u32.into(), 2u32.into()) })
+            .expect_err("failed to catch missing fake::Kernel")
+            .downcast_ref::<String>()
+            .expect("wrong panic payload type")
+            .contains("no fake::Kernel")
+    );
+
+    let kernel = fake::Kernel::new();
+
+    kernel.add_expected_syscall(ExpectedSyscall::YieldNoWait {
+        override_return: None,
+    });
+
+    assert!(
+        catch_unwind(|| unsafe { yield_wait_for(1u32.into(), 2u32.into()) })
+            .expect_err("failed to catch mismatched expected syscall")
+            .downcast_ref::<String>()
+            .expect("wrong panic payload type")
+            .contains("yield-wait-for was called instead")
+    );
+
+    assert_eq!(
+        kernel.take_syscall_log(),
+        [SyscallLogEntry::YieldWaitFor {
+            driver_num: 1,
+            subscribe_num: 2
+        }]
+    );
+
+    // Test yield_wait_for with an expected syscall whose arguments differ.
+    kernel.add_expected_syscall(ExpectedSyscall::YieldWaitFor {
+        driver: 1,
+        subscribe: 3,
+    });
+    assert!(
+        catch_unwind(|| unsafe { yield_wait_for(1u32.into(), 2u32.into()) })
+            .expect_err("failed to catch mismatched subscribe number")
+            .downcast_ref::<String>()
+            .expect("wrong panic payload type")
+            .contains("unexpected subscribe number")
+    );
+    assert_eq!(
+        kernel.take_syscall_log(),
+        [SyscallLogEntry::YieldWaitFor {
+            driver_num: 1,
+            subscribe_num: 2
+        }]
+    );
+
+    // Test yield_wait_for with no matching upcall queued. A real process
+    // would block forever, so the fake panics.
+    assert!(
+        catch_unwind(|| unsafe { yield_wait_for(1u32.into(), 2u32.into()) })
+            .expect_err("failed to catch missing upcall")
+            .downcast_ref::<String>()
+            .expect("wrong panic payload type")
+            .contains("no matching queued upcall")
+    );
+    assert_eq!(
+        kernel.take_syscall_log(),
+        [SyscallLogEntry::YieldWaitFor {
+            driver_num: 1,
+            subscribe_num: 2
+        }]
+    );
+
+    // Upcall structures for using copy_args. The callback must NOT run:
+    // Yield-WaitFor returns the upcall's arguments instead of invoking it.
+    let mut output_array = [0u32; 3];
+    let upcall = Upcall {
+        fn_pointer: Some(copy_args),
+        data: (&mut output_array as *mut u32).into(),
+    };
+    let matching_id = UpcallId {
+        driver_num: 1,
+        subscribe_num: 2,
+    };
+    let other_id = UpcallId {
+        driver_num: 1,
+        subscribe_num: 3,
+    };
+
+    // Queue a non-matching upcall ahead of the matching one, so the test
+    // confirms yield_wait_for searches the queue rather than taking the front.
+    with_kernel_data(|option_kernel_data| {
+        let queue = &mut option_kernel_data.unwrap().upcall_queue;
+        queue.push_back(UpcallQueueEntry {
+            args: (4, 5, 6),
+            id: other_id,
+            upcall,
+        });
+        queue.push_back(UpcallQueueEntry {
+            args: (1, 2, 3),
+            id: matching_id,
+            upcall,
+        });
+    });
+
+    // Test a successful invocation with a matching expected syscall.
+    kernel.add_expected_syscall(ExpectedSyscall::YieldWaitFor {
+        driver: 1,
+        subscribe: 2,
+    });
+    let r = unsafe { yield_wait_for(1u32.into(), 2u32.into()) };
+    assert_eq!([r[0].as_u32(), r[1].as_u32(), r[2].as_u32()], [1, 2, 3]);
+    assert_eq!(output_array, [0; 3], "yield-wait-for invoked the callback");
+    assert_eq!(
+        kernel.take_syscall_log(),
+        [SyscallLogEntry::YieldWaitFor {
+            driver_num: 1,
+            subscribe_num: 2
+        }]
+    );
+
+    // The non-matching upcall must still be queued, untouched.
+    with_kernel_data(|option_kernel_data| {
+        let queue = &option_kernel_data.unwrap().upcall_queue;
+        assert_eq!(queue.len(), 1);
+        assert_eq!(queue[0].id.driver_num, 1);
+        assert_eq!(queue[0].id.subscribe_num, 3);
+        assert_eq!(queue[0].args, (4, 5, 6));
+    });
+}
+
 // TODO: Move the yield1 and yield2 tests into a raw_syscalls_impl test module,
 // once all system calls have been implemented.
 
@@ -270,13 +398,17 @@ fn yield2() {
     assert_eq!(kernel.take_syscall_log(), [SyscallLogEntry::YieldNoWait]);
     assert_eq!(return_value, YieldNoWaitReturn::Upcall);
 
-    // // Call yield-no-wait through yield2, which should be rejected.
-    // let result = catch_unwind(|| unsafe { fake::Syscalls::yield2([0u32.into(), 0u32.into()]) });
-    // assert!(result
-    //     .expect_err("failed to catch yield-wait with arg")
-    //     .downcast_ref::<&'static str>()
-    //     .expect("wrong panic payload type")
-    //     .contains("yield-no-wait called with an argument"));
+    // Call yield-no-wait with a null return pointer.
+    // According to TRD104, the kernel runs an upcall if one is pending
+    // but does not write the result.
+    unsafe {
+        fake::Syscalls::yield2([
+            0u32.into(),
+            core::ptr::null_mut::<YieldNoWaitReturn>().into(),
+        ])
+    };
+
+    assert_eq!(kernel.take_syscall_log(), [SyscallLogEntry::YieldNoWait]);
 
     // Call yield-wait through yield2, which should be rejected.
     let result = catch_unwind(|| unsafe { fake::Syscalls::yield2([1u32.into(), 0u32.into()]) });
@@ -293,6 +425,7 @@ fn yield2() {
         .downcast_ref::<&'static str>()
         .expect("wrong panic payload type")
         .contains("yield-wait-for called with just one argument"));
+
     // Call yield2 with a yield ID that is unknown but which fits in a u32.
     let result = catch_unwind(|| unsafe { fake::Syscalls::yield2([3u32.into(), 0u32.into()]) });
     assert!(result

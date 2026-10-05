@@ -28,8 +28,10 @@ pub(super) unsafe fn yield_no_wait(return_ptr: *mut libtock_platform::YieldNoWai
         false => libtock_platform::YieldNoWaitReturn::NoUpcall,
     };
 
-    unsafe {
-        core::ptr::write(return_ptr, override_return.unwrap_or(upcall_ran));
+    if !return_ptr.is_null() {
+        unsafe {
+            core::ptr::write(return_ptr, override_return.unwrap_or(upcall_ran));
+        }
     }
 }
 
@@ -65,47 +67,48 @@ pub(super) fn yield_wait() {
 }
 
 pub(super) unsafe fn yield_wait_for(
-    r0: libtock_platform::Register,
     driver_number: libtock_platform::Register,
     subscribe_number: libtock_platform::Register,
-) -> (
-    libtock_platform::Register,
-    libtock_platform::Register,
-    libtock_platform::Register,
-) {
-    let upcall_found = KERNEL_DATA.with(|refcell| {
+) -> [libtock_platform::Register; 3] {
+    let driver_num = driver_number.try_into().expect("Too large driver ID");
+    let subscribe_num = subscribe_number
+        .try_into()
+        .expect("Too large subscribe number");
+    let args = KERNEL_DATA.with(|refcell| {
         let mut refmut = refcell.borrow_mut();
         let kernel_data = refmut
             .as_mut()
             .expect("yield-wait-for called but no fake::Kernel exists");
 
-        kernel_data.syscall_log.push(SyscallLogEntry::YieldWaitFor);
+        kernel_data.syscall_log.push(SyscallLogEntry::YieldWaitFor {
+            driver_num,
+            subscribe_num,
+        });
 
         match kernel_data.expected_syscalls.pop_front() {
-            None => false,
-            Some(ExpectedSyscall::YieldWaitFor { driver, subscribe })
-                if <libtock_platform::Register as From<u32>>::from(driver) == driver_number
-                    && <libtock_platform::Register as From<u32>>::from(subscribe)
-                        == subscribe_number =>
-            {
-                true
+            None => {}
+            Some(ExpectedSyscall::YieldWaitFor { driver, subscribe }) => {
+            assert_eq!(driver, driver_num, "yield-wait-for: unexpected driver number");
+            assert_eq!(subscribe, subscribe_num, "yield-wait-for: unexpected subscribe number");
             }
             Some(expected_syscall) => {
-                kernel_data.expected_syscalls.push_front(expected_syscall);
-                false
+                expected_syscall.panic_wrong_call("yield-wait-for")
             }
         }
+
+        let idx = kernel_data.upcall_queue.iter()
+            .position(|entry| {
+                entry.id.driver_num == driver_num && entry.id.subscribe_num == subscribe_num
+            })
+            .expect("yield-wait-for called with no matching queued upcall (in reality, it will block forever)");
+
+        kernel_data.upcall_queue
+            .remove(idx)
+            .expect("index returned by the previous function is valid")
+            .args
     });
 
-    if upcall_found {
-        return (r0, driver_number, subscribe_number);
-    }
-
-    assert!(
-        invoke_next_upcall(),
-        "yield-wait-for called with no queueued upcall"
-    );
-    (r0, driver_number, subscribe_number)
+    [args.0.into(), args.1.into(), args.2.into()]
 }
 
 // Pops the next upcall off the kernel data's upcall queue and invokes it, or

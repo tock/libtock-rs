@@ -27,9 +27,9 @@
 ### Syscalls
 
 - `syscalls::subscribe` is actually usable
-- `syscalls::yieldk_for` is no longer available
+- `syscalls::yield_for` is no longer available
   - Yielding manually is discouraged as it conflicts with Rust's safety guarantees. If you need to wait for a condition, use `futures::wait_until` and `.await`.
-- `syscalls::yieldk` has become `unsafe` for the same reason
+- `syscalls::yield` has become `unsafe` for the same reason
 - `syscalls::command` is no longer `unsafe`
 - The low-level syscalls have been moved to `syscalls::raw`
   - `syscalls::subscribe_ptr` becomes `syscalls::raw::subscribe`

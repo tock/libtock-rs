@@ -104,24 +104,6 @@ pub unsafe trait RawSyscalls: Sized {
     /// It has the same safety invariants as the underlying system call.
     unsafe fn yield2(_: [Register; 2]);
 
-    // yield3 can only be used to call `yield-wait-for`
-    // yield3 should:
-    //     1. Call syscall class 0
-    //     2. Pass in r0 and r1 as inlateout registers.
-    //     3. Mark all caller-saved registers as lateout clobbers.
-    //     4. NOT provide any of the following options:
-    //            pure             (yield has side effects)
-    //            nomem            (a callback can read + write globals)
-    //            readonly         (a callback can write globals)
-    //            preserves_flags  (a callback can change flags)
-    //            noreturn         (yield is expected to return)
-    //            nostack          (a callback needs the stack)
-    /// `yield3` should only be called by `libtock_platform`.
-    /// # Safety
-    /// yield3 may only be used for yield operations that do not return a value.
-    /// It has the same safety invariants as the underlying system call.
-    unsafe fn yield3(_: [Register; 3]) -> (Register, Register, Register);
-
     // syscall1 is only used to invoke Memop operations. Because there are no
     // Memop commands that set r2 or r3, raw_syscall1 only needs to return r0
     // and r1.
@@ -175,6 +157,29 @@ pub unsafe trait RawSyscalls: Sized {
     /// kernel system calls that accept 2 arguments and only overwrite r0 and r1
     /// on return. It is unsafe any time the underlying system call is unsafe.
     unsafe fn syscall2<const CLASS: usize>(_: [Register; 2]) -> [Register; 2];
+
+    // syscall3 should:
+    //     1. Call the syscall class specified by CLASS
+    //     2. Pass r0-r2 in the corresponding registers as inlateout registers.
+    //     3. Not mark any registers as clobbered.
+    //     4. Have all of the following options:
+    //            preserves_flags (the kernel restores the flags before returning)
+    //            nostack         (yield-waitfor does not invoke a callback,
+    //                               so nothing runs on the process stack)
+    //            nomem           (yield-waitfor does not invoke a callback
+    //                               and does not access process memory)
+    //     4. NOT provide any of the following options:
+    //            pure             (yield has side effects: it blocks and consumes an upcall)
+    //            readonly         (mutually exclusive with nomem)
+    //            noreturn         (yield is expected to return)
+    /// `syscall3` should only be called by `libtock_platform`.
+    /// # Safety
+    /// syscall3 may only be used for Yield-WaitFor. The register and option
+    /// requirements above depend on Yield-WaitFor returning the upcall's
+    /// arguments rather than invoking a callback. If another 3-argument system
+    /// call is added, the clobber list and options must be reconsidered.
+    /// It has the same safety invariants as the underlying system call.
+    unsafe fn syscall3<const CLASS: usize>(_: [Register; 3]) -> [Register; 3];
 
     // syscall4 should:
     //     1. Call the syscall class specified by CLASS.

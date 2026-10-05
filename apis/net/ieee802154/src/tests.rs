@@ -20,15 +20,16 @@ unsafe impl RawSyscalls for FakeSyscalls {
         libtock_unittest::fake::Syscalls::yield2([r0, r1])
     }
 
-    unsafe fn yield3([r0, r1, r2]: [Register; 3]) -> (Register, Register, Register) {
-        libtock_unittest::fake::Syscalls::yield3([r0, r1, r2])
-    }
     unsafe fn syscall1<const CLASS: usize>([r0]: [Register; 1]) -> [Register; 2] {
         libtock_unittest::fake::Syscalls::syscall1::<CLASS>([r0])
     }
 
     unsafe fn syscall2<const CLASS: usize>([r0, r1]: [Register; 2]) -> [Register; 2] {
         libtock_unittest::fake::Syscalls::syscall2::<CLASS>([r0, r1])
+    }
+
+    unsafe fn syscall3<const CLASS: usize>([r0, r1, r2]: [Register; 3]) -> [Register; 3] {
+        libtock_unittest::fake::Syscalls::syscall3::<CLASS>([r0, r1, r2])
     }
 
     unsafe fn syscall4<const CLASS: usize>([r0, r1, r2, r3]: [Register; 4]) -> [Register; 4] {
